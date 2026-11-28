@@ -269,10 +269,64 @@ sudo reboot
 - `sudo` runs a command with administrator rights.
 - `apt update` refreshes the list of available packages.
 - `apt full-upgrade -y` installs all available updates (`-y` auto-confirms).
-- `reboot` restarts the Pi so any kernel/firmware updates take effect.
+- `reboot` restarts the Pi so the new kernel is the one actually running.
 
 Wait a minute, then **confirm you can SSH back in** before doing anything else.
 Always verify remote access still works after a reboot.
+
+### The boot firmware updates on a separate track
+
+On a Pi 4 or Pi 5 there is a second piece of firmware that `apt full-upgrade`
+does **not** write: the **boot EEPROM**, a small chip holding the bootloader and
+its `BOOT_ORDER`. apt only installs *candidate images* into
+`/usr/lib/firmware/raspberrypi/bootloader-2712/` (`-2711` on a Pi 4) via the
+`rpi-eeprom` package; the chip itself is flashed on the **next reboot** by a
+shipped service, `rpi-eeprom-update.service`, which runs
+`rpi-eeprom-update -s -a` once at startup. So the reboot above is not only for
+the kernel — it is also how a staged bootloader update actually lands.
+
+You rarely need to drive this by hand, but it is worth knowing how to *look*,
+because nothing announces it:
+
+```bash
+rpi-eeprom-update            # reading the status needs no sudo
+```
+
+```text
+BOOTLOADER: up to date
+   CURRENT: Tuesday 26 May 2026 03:01:25 PM UTC (1779807685)
+    LATEST: Tuesday 26 May 2026 03:01:25 PM UTC (1779807685)
+   RELEASE: default (/usr/lib/firmware/raspberrypi/bootloader-2712/default)
+```
+
+`CURRENT` is what the chip is running; `LATEST` is the newest image apt has put
+on disk. If they differ, a reboot closes the gap. `RELEASE` is the channel —
+`default` is the conservative one and the right pick for a server; `latest`
+exists but has no business on a machine you want boring. Change it with
+`sudo raspi-config` (Advanced Options → Bootloader Version), not by editing
+files.
+
+To ask the running bootloader directly instead of the updater:
+
+```bash
+vcgencmd bootloader_version
+vcgencmd bootloader_config    # includes BOOT_ORDER, e.g. 0xf41 = NVMe, then SD, then USB
+```
+
+Two cautions:
+
+- **`rpi-update` is not this command, and is not part of normal updating.**
+  Despite the name it pulls kernel and GPU firmware straight from the
+  [`raspberrypi/rpi-firmware`](https://github.com/raspberrypi/rpi-firmware) git
+  repository, defaulting to its `master` branch — unreleased code, installed
+  outside apt, which a later `apt full-upgrade` will not cleanly undo. Use
+  `apt` for updates and `rpi-eeprom-update` for the bootloader; reach for
+  [`rpi-update`](https://github.com/raspberrypi/rpi-update) only if you are
+  deliberately testing a specific unreleased fix.
+- **Never interrupt power during an EEPROM flash.** This is the one update on a
+  Pi that can leave the board unable to boot at all, recoverable only by
+  writing a recovery image to a card from another machine. Don't trigger it
+  just before a known power cut.
 
 ## 5. Give the Pi a stable address
 
@@ -4327,6 +4381,8 @@ of all of this — label removable drives without spaces in the first place.
 - [Nextcloud administration manual](https://docs.nextcloud.com/server/latest/admin_manual/)
 - [Jellyfin documentation](https://jellyfin.org/docs/)
 - [Ollama](https://ollama.com/)
+- [rpi-eeprom — the Pi 4/5 boot EEPROM updater](https://github.com/raspberrypi/rpi-eeprom)
+  — release channels and the recovery procedure, for [step 4](#4-first-login-and-updates)
 - [Hermes agent](https://github.com/NousResearch/hermes-agent)
 - [Caddy documentation](https://caddyserver.com/docs/)
 - [logrotate(8) manual](https://manpages.debian.org/bookworm/logrotate/logrotate.8.en.html)
