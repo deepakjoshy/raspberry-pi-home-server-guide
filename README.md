@@ -2854,8 +2854,9 @@ calibrate what it actually means. It lists every package that was *not* pulled
 in as a dependency of another package — which includes the entire base OS
 image. On a real Pi that is hundreds of lines of `bash`, `apt`, `base-files`
 and preinstalled desktop packages you never chose. (Measured on a working Pi 5
-that had about a dozen things installed by hand: 383 packages reported manual,
-1497 auto — with `chromium`, `code` and `alsa-utils` among the "manual" ones.)
+that had about a dozen things installed by hand: roughly 380 packages reported
+manual against about 1500 auto — with `chromium`, `code` and `alsa-utils`
+among the "manual" ones.)
 It is still worth committing, because the *diff* between two snapshots is
 precisely what you added since the last one. Just do not feed the whole file
 to `xargs sudo apt install -y` on a fresh card expecting a faithful rebuild.
@@ -3148,6 +3149,43 @@ keep its credentials in a permissions-locked env file (not committed to git —
 see [step 21](#21-versioning-your-configuration-with-git)), and document any
 hard limits or gotchas you discover for the specific API next to the script,
 so the next debugging session doesn't start from zero.
+
+### An HTTP error is not a shell error
+
+The most common silent failure in a poller is treating `curl`'s exit status as
+the request's verdict. By default `curl` counts *"the server answered"* as
+success: a `401`, `404` or `500` exits **`0`** and writes the server's **error
+body** to wherever you pointed the output — so a script that checks `$?` carries
+on and parses an error document as data. Adding `--fail` (`-f`) fixes the exit
+status (the same request then exits `22`), but it discards the body, and with
+`-o` the output file is not even created — throwing away the one thing that
+explains the refusal: an expired token, the wrong regional endpoint (point 5
+above), a rate limit.
+
+Capture both, and let the HTTP status rather than the exit status decide:
+
+```bash
+# credentials come from a permissions-locked env file, never the command line
+. /etc/myapp/api.env   # defines API_URL and AUTH_HEADER
+
+code=$(curl -sS -o /tmp/resp.json -w '%{http_code}' --max-time 20 -H "$AUTH_HEADER" "$API_URL")
+
+if [ "$code" != "200" ]; then
+  echo "API returned HTTP $code: $(head -c 200 /tmp/resp.json)" >&2
+  exit 1      # a loud failure your alert channel can actually see
+fi
+```
+
+(Verified against a local HTTP API: a request for a resource that does not exist
+returned `404` with `{"error":"... not found"}` in the body. Plain `curl -s`
+exited `0`, `curl -sf` exited `22` and left no output file at all, and the
+pattern above exited `1` carrying both the status code and the server's own
+message.)
+
+Two companions worth adding while you are there: `--max-time`, so a hung
+endpoint cannot stall a scheduled job indefinitely, and the credential supplied
+as a header from a locked-down env file rather than in the URL's query string —
+query strings end up in server logs and in your own shell history.
 
 ## 24. Task automation and scheduled jobs
 
