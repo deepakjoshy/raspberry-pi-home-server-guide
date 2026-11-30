@@ -1574,8 +1574,8 @@ services:
       - N8N_PORT=5678
       - N8N_PROTOCOL=http
       - N8N_WEBHOOK_URL=http://<pi-ip>:5678/
-      - GENERIC_TIMEZONE=Asia/Kolkata
-      - TZ=Asia/Kolkata
+      - GENERIC_TIMEZONE=<Your/Timezone>   # e.g. Europe/Berlin - affects schedule triggers
+      - TZ=<Your/Timezone>
     volumes:
       - ./data:/home/node/.n8n
 ```
@@ -2257,6 +2257,35 @@ part-way through:
   cleanly (e.g. unplugged from Windows without ejecting first), and some
   drivers refuse to mount it read-write until that's cleared — a recurring
   annoyance if the drive moves between operating systems often.
+
+### Check what a drive actually is — and don't use `blkid` to do it
+
+A drive you were handed, or one you formatted months ago, will not announce
+what it is. Ask `lsblk`, which reads the kernel's own device tree and needs no
+privileges:
+
+```bash
+lsblk -f        # every block device: filesystem, label, UUID, mountpoint, free space
+```
+
+**Don't reach for `blkid` as an ordinary user.** It is the command most guides
+suggest and the one that will mislead you here. Block devices are
+`brw-rw---- root:disk`, so without `sudo` `blkid` cannot probe them and instead
+prints whatever is already sitting in its cache at `/run/blkid/blkid.tab` — which
+for a drive you just plugged in is nothing. You get a tidy, plausible list with
+your new drive silently absent, and **exit status 0**. Bypassing the cache is
+starker still: as a normal user, `blkid -c /dev/null /dev/sda1` on a perfectly
+healthy exFAT partition printed nothing and still exited 0. (Measured on Debian
+12, util-linux 2.38.1.) With `sudo` it is accurate — but `lsblk -f` is accurate
+either way, so prefer it.
+
+Then refer to the drive by **UUID, not `/dev/sda1`**. Kernel device names are
+handed out in discovery order, so adding a second USB disk — or having a slow one
+enumerate late after a reboot — can swap them, and an `/etc/fstab` line naming
+`sda1` will cheerfully mount the wrong drive at your backup path. `lsblk -f`
+prints the UUID to use instead. (If that fstab entry uses `x-systemd.automount`,
+also read what happens to its unit when the drive disappears —
+[step 27](#27-a-checklist-to-verify-your-setup).)
 
 ## 18. Memory, swap, and container resource limits
 
