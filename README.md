@@ -2966,7 +2966,9 @@ directory except a fixed list of taboo suffixes (`.dpkg-old`, `.rpmsave`,
 list. A `my-app.bak.20260101` sitting beside `my-app` is parsed as a second,
 live config, which then trips `duplicate log entry for <path>` and makes the
 whole run exit non-zero. Keep backups of these files somewhere outside the
-directory (or end the name with `~`).
+directory. If you want to park a config *in place* rather than delete it,
+rename it to end in `~` or `.disabled` — both of those really are on the taboo
+list, so logrotate will skip them (`man logrotate`, see `tabooext`).
 
 **The config file must be owned by root and must not be group- or
 world-writable**, or logrotate skips it entirely. This is the opposite failure
@@ -3004,18 +3006,45 @@ curiosity, it genuinely rotates live logs.
 
 **Don't forget the systemd journal — it's separate from `logrotate`.** Most
 service logs (anything shown by `journalctl`) are managed by `systemd-journald`,
-not by logrotate, so a logrotate rule won't touch them. Check how much space
-the journal is using and cap it so it can't grow without bound:
+not by logrotate, so a logrotate rule won't touch them.
+
+The journal does **not** grow without limit — but its default ceiling is much
+larger than you want on a Pi, which is the part that catches people out.
+`SystemMaxUse=` defaults to 10% of the filesystem holding `/var/log/journal`
+and `SystemKeepFree=` to 15% of it, each calculated default is then capped at
+**4G**, and journald obeys whichever of the two is stricter
+([`journald.conf(5)`](https://www.freedesktop.org/software/systemd/man/latest/journald.conf.html)).
+On a 58GB root filesystem that works out to 4GB of logs — a real dent in a
+microSD card, reached silently, with nothing ever exceeding its limit.
+
+So don't guess the ceiling, and don't assume there isn't one: journald states
+the figure it is actually enforcing every time it starts.
 
 ```bash
-journalctl --disk-usage
+journalctl --disk-usage                               # what is on disk right now
+journalctl -b -u systemd-journald --no-pager | grep -i 'max'
+```
+
+The second command answers both questions in one line. Measured on a Pi whose
+journal had been left at its defaults:
+
+```text
+System Journal (/var/log/journal/<machine-id>) is 2.2G, max 4.0G, 1.7G free.
+```
+
+Trim it now, then set a cap you chose rather than one derived from the size of
+your card:
+
+```bash
 sudo journalctl --vacuum-size=200M    # trim now to a 200MB ceiling
 sudo journalctl --vacuum-time=2weeks  # or drop anything older than 2 weeks
 ```
 
-For a permanent cap, set `SystemMaxUse=200M` in
-`/etc/systemd/journald.conf` and restart with
-`sudo systemctl restart systemd-journald`.
+For a permanent cap, set `SystemMaxUse=200M` in `/etc/systemd/journald.conf` —
+every setting in that file ships commented out, so you are uncommenting as well
+as editing — then `sudo systemctl restart systemd-journald`. Re-run the `grep`
+above afterwards: the new value appearing as the `max` figure is the proof that
+it took.
 
 **And don't forget Docker — its container logs are a third, separate pile.**
 With the default `json-file` logging driver, everything a container prints to
