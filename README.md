@@ -645,14 +645,14 @@ Two things make an empty result misleading rather than reassuring:
   does log blocked packets — but where it was turned off, "no block lines" is
   the answer to every question you can ask. `sudo ufw logging on` restores it,
   and `ufw status verbose` is where you confirm it.
-- **Don't use `journalctl -k` for this.** `-k` implies `-b`, so it quietly
-  narrows the answer to the current boot — and the drops worth reading are
-  usually from before the reboot you did while changing the rules. On the Pi
-  this guide was written on, `-k` matched 1,504 `UFW BLOCK` lines where
-  `_TRANSPORT=kernel` — the same kernel messages with no boot filter — matched
-  211,257 in the same journal. (That history only survives a reboot if the
-  journal is persistent; see [step 22](#22-log-management).) Same trap as
-  [step 18](#18-memory-swap-and-container-resource-limits).
+- **Don't use `journalctl -k` for this.** It silently narrows the answer to the
+  current boot, and the drops worth reading are usually from before the reboot
+  you did while changing the rules. On the Pi this guide was written on, `-k`
+  matched 1,504 `UFW BLOCK` lines where `_TRANSPORT=kernel` matched 211,257 in
+  the same journal. Why that happens is explained once, in
+  [step 18](#18-memory-swap-and-container-resource-limits); that history only
+  survives a reboot if the journal is persistent
+  ([step 22](#22-log-management)).
 
 **The third gotcha — your LAN-scoped rules are probably IPv4-only.** Most home
 ISPs now hand out a *routable* IPv6 prefix, and there is **no NAT in IPv6** — so
@@ -2709,9 +2709,9 @@ A home server is only as safe as its backups. Build these habits early:
   failing card actually emits. Note this is the kernel ring buffer, so it only
   covers the current boot. For longer history use
   `journalctl _TRANSPORT=kernel -p warning --since "1 week ago"` (needs a
-  persistent journal — see [step 22](#22-log-management)). Not `journalctl -k`
-  with a `--since`: `-k` implies `-b`, so the answer is silently clamped to the
-  current boot and the reboot you were trying to explain falls outside it — see
+  persistent journal — see [step 22](#22-log-management)). A `--since` does not
+  widen `journalctl -k`, which stays clamped to the current boot, so the reboot
+  you were trying to explain falls outside it — see
   [step 18](#18-memory-swap-and-container-resource-limits).
   Don't be surprised if an SD card needs replacing after a year or two of heavy
   24/7 writes — this is why an SSD is worth it for busy setups.
