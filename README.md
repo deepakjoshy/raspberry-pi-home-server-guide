@@ -1320,6 +1320,16 @@ docker compose up -d
   the host address (or `127.0.0.1`, for something only the Pi itself needs to
   reach) keeps an admin dashboard off any public interface by construction.
   This assumes the address is stable — see [step 5](#5-give-the-pi-a-stable-address).
+- **Delete any `version:` line from examples you copy.** Nearly every Compose
+  file written before 2024 opens with `version: "3.8"`. Modern Compose ignores
+  the key entirely and warns about it on *every* command:
+  ```text
+  level=warning msg="docker-compose.yml: the attribute version is obsolete, it will be ignored, please remove it to avoid potential confusion"
+  ```
+  It is a warning, not an error — the stack still starts — but it prints ahead
+  of the output you actually wanted, so it is easy to misread as the cause when
+  something else is broken. The compose files in this guide omit the key
+  deliberately. (Observed on Docker Compose v5.5.0.)
 
 Visit `http://<pi-ip>:3001` on your home network. To update later:
 `docker compose pull && docker compose up -d`. To remove it entirely:
@@ -2031,7 +2041,7 @@ that aren't obvious the first time:
   systemctl --user enable --now qbittorrent
   ```
   `daemon-reload` is what makes systemd notice a unit file you just created.
-  **Change the web UI password before anything else.** qBittorrent up to and
+- **Change the web UI password before anything else.** qBittorrent up to and
   including **4.6.0** ships a *hardcoded* default login (`admin` / `adminadmin`) —
   it is in the published source, so it is not a secret from anyone. Newer
   releases (4.6.1 and later) dropped it: when no password is set they print a
@@ -2046,21 +2056,27 @@ that aren't obvious the first time:
   upstream source: the `adminadmin` default is still present in `release-4.6.0`
   and gone in `release-4.6.1`, which is also where the temporary-password notice
   appears; the Debian 12 package installed above is 4.5.2, so it has it.)
-  Pick a web-UI port nothing else is already using: `8080` is a very common
+- **Pick a web-UI port nothing else is already using.** `8080` is a very common
   default and collides with the Nextcloud example in
-  [step 12](#12-running-services-with-docker), so check first with
-  `sudo ss -tulpn | grep ':8081'` and pick another if it answers.
-  **The gotcha that catches everyone with user services:** by default a systemd
-  *user* service only runs while you're actually logged in, and it stops the
-  moment you close your SSH session — and it won't start at boot. To let it run
-  unattended (persist after logout and start on boot), enable "linger" for your
-  account once:
+  [step 12](#12-running-services-with-docker), which is why the unit above asks
+  for `8081` instead. Confirm whatever you pick is free before you commit to it:
+  ```bash
+  sudo ss -tulpn | grep ':8081'
+  ```
+  Any line returned means something is already listening there — pick another.
+- **A systemd *user* service only runs while you are logged in.** This is the
+  gotcha that catches everyone: it stops the moment you close your SSH session,
+  and it will not start at boot. To let it run unattended, enable "linger" for
+  your account once:
   ```bash
   sudo loginctl enable-linger <username>
   ```
-  Without this, you'll swear the service is enabled yet find it dead every time
-  you reconnect. (If you need it to run fully independently of your user, a
-  system-level service or a Docker container is the alternative.)
+  Without this you will swear the service is enabled yet find it dead every time
+  you reconnect. [Step 24](#periodically-re-list-what-is-actually-scheduled) has
+  the reliable way to *check* whether lingering is on — the obvious command for
+  it exits 1 instead of answering. (If the service needs to run entirely
+  independently of your user, a system-level unit or a Docker container is the
+  alternative.)
 - **Point downloads at a drive with room to grow**, not the boot SD card — see
   [Choosing a filesystem for attached storage](#17-choosing-a-filesystem-for-attached-storage)
   for the tradeoffs of what that drive should be formatted as.
