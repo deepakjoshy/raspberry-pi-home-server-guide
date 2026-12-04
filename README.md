@@ -310,8 +310,19 @@ To ask the running bootloader directly instead of the updater:
 
 ```bash
 vcgencmd bootloader_version
-vcgencmd bootloader_config    # includes BOOT_ORDER, e.g. 0xf41 = NVMe, then SD, then USB
+vcgencmd bootloader_config    # includes BOOT_ORDER, e.g. 0xf41
 ```
+
+**`BOOT_ORDER` is read right to left, one hex digit per boot device.** That
+catches people out, because the obvious reading of the number is backwards.
+The digits worth knowing are `1` = SD card, `4` = USB mass storage, `6` = NVMe,
+`2` = network, and `f` = restart (jump back to the first digit and loop). So the
+common value `0xf41` means *try SD, then USB, then start over* — it is the
+default when `BOOT_ORDER` is empty, not an NVMe configuration. To boot an NVMe
+drive first with USB as the fallback you want `0xf46`. Change it with
+`sudo raspi-config` (Advanced Options → Boot Order) or
+`sudo rpi-eeprom-config --edit`, then reboot. Reference:
+[`BOOT_ORDER` fields](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#BOOT_ORDER).
 
 Two cautions:
 
@@ -2384,8 +2395,36 @@ for and makes an affected Pi look healthy.
 
 If the warning prints, or `memory` is absent from the controller list, no
 memory limit you set is being enforced. To enable it, append
-`cgroup_memory=1 cgroup_enable=memory` to the kernel command line in
+`cgroup_enable=memory` to the kernel command line in
 `/boot/firmware/cmdline.txt` and reboot.
+
+**Don't go looking for the setting that disabled it in `cmdline.txt` — it
+isn't there.** The option doing the disabling is `cgroup_disable=memory`, and
+on Raspberry Pi OS it is baked into the **device tree blobs** on the boot
+partition (`/boot/firmware/*.dtb`), in their `/chosen/bootargs` node; the
+firmware merges that with your `cmdline.txt` at boot. So grepping the file you
+are told to edit returns nothing, which reads like "nothing is disabling it"
+when something is. Ask the kernel what it was actually handed instead, and the
+device tree what contributed it:
+
+```bash
+grep -o 'cgroup[^ ]*' /proc/cmdline                     # every cgroup option in effect
+cat /boot/firmware/cmdline.txt                          # only the part you can edit
+tr -d '\0' < /proc/device-tree/chosen/bootargs          # what the firmware added
+```
+
+(Verified on a current Pi 5 image: `/proc/cmdline` contains
+`cgroup_disable=memory`, `cmdline.txt` does not mention cgroups at all, and the
+`chosen/bootargs` node is where it comes from.) Appending `cgroup_enable=memory`
+still works, and it is worth knowing *why*: the firmware's arguments land before
+yours on the command line, both options are honoured in order, and the later one
+wins. You are overriding the disable, not removing it.
+
+While you are there, drop the `cgroup_memory=1` that older recipes pair with
+it. Current kernels define `cgroup_enable=` and `cgroup.memory=` (with a dot,
+taking values like `nokmem`) — there is no `cgroup_memory=` option, so that
+half of the copied line is inert. Harmless, but it is one more token on a line
+where a typo costs you a boot.
 
 **Edit the right file — the old path survives as a decoy.** Debian 11 and
 older images kept the kernel command line at `/boot/cmdline.txt`. Current
@@ -2403,7 +2442,8 @@ partition.) Confirm with `findmnt /boot/firmware` before you edit anything.
 > not over SSH. Back the file up first, change nothing else on the line, and
 > ideally do it while you have physical access to the Pi. Reference:
 > [k3s requirements](https://docs.k3s.io/installation/requirements#operating-systems),
-> which documents the same flags for the same reason.
+> which documents the same override for the same reason (in the older
+> `cgroup_memory=1 cgroup_enable=memory` spelling noted above).
 
 Once the controller is active, cap the services that can misbehave — a media
 scanner, a transcoder, an indexer, a local model — so one runaway container
