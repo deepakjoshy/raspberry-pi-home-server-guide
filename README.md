@@ -1601,18 +1601,23 @@ services:
       - ./data:/home/node/.n8n
 ```
 
-- **Pin a full version here, not a major and not `latest`.** This image has no
-  major-only tag to pin to: `docker.n8n.io/n8nio/n8n:2` does not exist
-  (`no such manifest`, and the Docker Hub API returns 404 for it), so the
-  pin-the-major advice used for Nextcloud and Uptime Kuma above has nothing to
-  attach to. What *does* exist is a `:1` tag still serving the 1.x line and a
-  `:latest` that has already moved across a major boundary onto 2.x — checked
-  with `docker manifest inspect`, `:latest` and `:stable` return one digest and
-  `:1` a different one. Leaving `latest` in a compose file therefore means a
-  `docker compose pull` can hand you a breaking major with no warning. Look up
-  the current release and write the exact number, then bump it deliberately:
+- **Pin a full version here, not a major and not `latest`.** This image *does*
+  publish major-only tags — just never for the major you are about to install.
+  Checked with `docker manifest inspect`: `:1` and `:2` both resolve (`:2`
+  returns the same digest as `:2.50.7`), while `:3` answers `no such manifest`
+  even though `:latest` and `:stable` are both on 3.x — one shared digest, the
+  same one `:3.4.4` returns. A major tag here appears only once that line
+  *stops* being current, so the pin-the-major advice used for Nextcloud and
+  Uptime Kuma above has nothing to attach to on the day you deploy. Note also
+  that `:1` had not been rebuilt since March when this was checked: an abandoned
+  major tag keeps resolving long after it stops receiving fixes. (Checked
+  December 2026 — treat the version in the compose file above as an example,
+  not a current recommendation.) Leaving `latest` in the file means a
+  `docker compose pull` months from now can hand you a breaking major with no
+  warning. Look up the current release, write the exact number, and confirm it
+  resolves before you rely on it:
   ```bash
-  docker manifest inspect docker.n8n.io/n8nio/n8n:latest | head -1   # tag resolves at all?
+  docker manifest inspect docker.n8n.io/n8nio/n8n:<version> | head -1   # does the tag exist?
   ```
 - Binding `ports:` to `<pi-ip>` instead of a bare `"5678:5678"` keeps this off
   every interface by default, same reasoning as the Uptime Kuma example above.
