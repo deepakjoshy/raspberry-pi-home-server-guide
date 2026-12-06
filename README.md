@@ -2546,14 +2546,21 @@ uptime.home.example.com {
 }
 ```
 
-The tag is pinned to the major version for the same reason as every other
-compose file in this guide (see [step 12](#12-running-services-with-docker)): a
-reverse proxy is the one container whose config syntax you least want changing
-underneath you, since a proxy that will not parse its `Caddyfile` takes every
-app behind it offline at once. As it happens `caddy:latest` and `caddy:2`
-resolve to the same digest today — but that is a fact with an expiry date,
-which is exactly the problem with writing `latest` in a file you will not read
-again for a year.
+The tag above pins the major version, and here that actually works — which is
+not true of every image in this guide. Pinning a major needs a major-only tag
+for the *current* major to exist, and for
+[n8n](#a-worked-example--workflow-automation-with-n8n) and the
+[media-server example](#15-download-clients-and-media-libraries) it does not, so
+those pin a full version instead (see
+[step 12](#12-running-services-with-docker) for why). Caddy does publish one:
+`caddy:2` resolves and returns the same digest as `caddy:latest` today, while
+`caddy:3` answers `no such manifest` (checked with `docker manifest inspect`).
+Confirm the tag resolves before relying on it, and prefer the major here if it
+does — a reverse proxy is the one container whose config syntax you least want
+changing underneath you, since a proxy that will not parse its `Caddyfile` takes
+every app behind it offline at once. That `latest` and `2` match today is a fact
+with an expiry date, which is exactly the problem with writing `latest` in a
+file you will not read again for a year.
 
 Then `docker compose up -d`. To put an app behind the proxy, each app's compose
 file needs **both** halves — the service joins the network, *and* the network is
