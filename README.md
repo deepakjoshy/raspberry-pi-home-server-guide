@@ -1873,17 +1873,33 @@ than theoretical: the share really is listening on IPv6, so a client arriving
 that way is stopped only by your firewall policy. The default-deny-inbound
 policy from [step 7](#7-set-up-a-firewall-ufw) means nothing reaches it at all
 until you say so — the right starting point, but it also means the share will
-simply never appear on your other machines until you add a scoped rule. ufw
-ships an app profile covering all four ports Samba uses, so you don't have to
-remember them:
+simply never appear on your other machines until you add a scoped rule. There
+is an app profile for it, so you don't have to remember the port numbers — but
+read what it actually opens before you use it:
 
 ```bash
 sudo ufw app info Samba                              # 137,138/udp and 139,445/tcp
 sudo ufw allow from 192.168.1.0/24 to any app Samba  # your LAN subnet, never 'any'
 ```
 
-Two things about that rule:
+Four things about that rule:
 
+- **That profile comes from the `samba` package, not from ufw.** ufw's own
+  profiles are the `ufw-*` files in `/etc/ufw/applications.d/`; Samba installs
+  its own file there (`dpkg -S /etc/ufw/applications.d/samba` answers `samba`).
+  So `ufw app info Samba` only works *after* the install at the top of this
+  step — before that, ufw reports it cannot find the profile. If you want the
+  rule in place first, ufw's built-in `CIFS` profile (shipped in
+  `ufw-fileserver`) carries an identical port list.
+- **The profile is a superset of what a file share needs — six ports, not
+  four.** `139` and `445/tcp` are `smbd`, the file service. `137` and `138/udp`
+  are NetBIOS name service, and they belong to a *second* daemon, `nmbd`, which
+  Debian's `samba` package enables and starts alongside `smbd`. Current
+  Windows, macOS and Linux clients connect straight to `445/tcp`, so unless you
+  specifically want legacy network browsing, skip the profile and allow the one
+  port you use: `sudo ufw allow from 192.168.1.0/24 to any port 445 proto tcp`.
+  (Verified on Debian 12 with Samba 4.17 and `sudo ss -tulpn`: `smbd` holds
+  139 and 445/tcp, `nmbd` holds 137 and 138/udp.)
 - **Never widen it.** Port 445 is among the most scanned ports on the internet;
   Samba has no business on a tunnel or a router port-forward. The subnet scope
   *is* the security control here.
